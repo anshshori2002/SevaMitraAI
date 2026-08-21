@@ -2,3 +2,5 @@ openai
 streamlit
 python
 sounddevice
+scipy
+openai-whisper
