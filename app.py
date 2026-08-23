@@ -6,7 +6,11 @@ import tempfile
 import sounddevice as sd
 from scipy.io.wavfile import write
 import requests
-
+from gtts import gTTS
+from io import BytesIO
+import base64
+import streamlit.components.v1 as components
+import time
 
 # ============================================================
 # CONFIGURATION
@@ -26,7 +30,7 @@ WHISPER_MODEL = "base"
 @st.cache_resource
 def load_whisper():
 
-    st.write("Loading Whisper model...")
+    #st.write("Loading Whisper model...")
 
     model = whisper.load_model(WHISPER_MODEL)
 
@@ -242,15 +246,42 @@ def save_to_json():
         )
 
 
+def text_speech(text, lang):
+    tts = gTTS(
+        text=text,
+        lang=lang
+    )
+    audio_buffer = BytesIO()
+    tts.write_to_fp(audio_buffer)
+    audio_buffer.seek(0)
+    audio_base64 = base64.b64encode(
+            audio_buffer.read()
+        ).decode("utf-8")
+
+    # Hidden audio player
+    audio_html = f"""
+    <audio autoplay>
+        <source
+            src="data:audio/mp3;base64,{audio_base64}"
+            type="audio/mp3"
+        >
+    </audio>
+    """
+    components.html(
+            audio_html,
+            height=0
+        )
+
 # ============================================================
 # STREAMLIT UI
 # ============================================================
 
-st.title("🎤 AI Voice Form Assistant")
+st.title("🎤 SevaMitraAI")
 
-st.write(
-    "Fill government forms using your voice."
-)
+#st.write(
+#    "Fill government forms using your voice."
+#)
+
 
 
 # ============================================================
@@ -259,12 +290,33 @@ st.write(
 
 if not st.session_state.form_generated:
 
-    st.header("📄 Select Your Form")
+    if st.button("Start Assistance"):
+        text1 = (
+            "Welcome to SevaMitraAI, "
+            "What type of revenue form do you want to fill, Please speak."
+            )
+        text_speech(text1, "en")  
 
-    form_name = st.text_input(
-        "What form do you want to fill?",
-        placeholder="Example: Income Certificate"
-    )
+        time.sleep(4)
+
+        with st.spinner("🎤 Listening..."):
+            audio_file = record_audio(
+                duration=5
+            )
+        answer = speech_to_english(
+            audio_file
+        )
+        
+        text_speech(f"Your answer:{answer}", "en")
+        
+
+    
+    # form_name = st.text_input(
+    #     "What form do you want to fill?",
+    #     placeholder="Example: Income Certificate"
+    # )
+
+
 
     if st.button(
         "🤖 Generate Questions"
