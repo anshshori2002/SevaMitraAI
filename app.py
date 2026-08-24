@@ -173,13 +173,13 @@ def record_audio(
     sample_rate=16000
 ):
 
-    st.info(
-        f"🎙️ Recording for {duration} seconds..."
-    )
+    #st.info(
+    #    f"🎙️ Recording for {duration} seconds..."
+    #)
 
-    st.write(
-        "Please speak your answer now."
-    )
+    #st.write(
+    #    "Please speak your answer now."
+    #)
 
     audio = sd.rec(
         int(duration * sample_rate),
@@ -272,299 +272,223 @@ def text_speech(text, lang):
             height=0
         )
 
+
+
+# ============================================================
+# SESSION STATE
+# ============================================================
+
+if "step" not in st.session_state:
+    st.session_state.step = "start"
+
+if "answer" not in st.session_state:
+    st.session_state.answer = ""
+
+if "confirm" not in st.session_state:
+    st.session_state.confirm = ""
+
+if "form_name" not in st.session_state:
+    st.session_state.form_name = ""
+
+if "questions" not in st.session_state:
+    st.session_state.questions = None
+
+
 # ============================================================
 # STREAMLIT UI
 # ============================================================
 
+# st.title("🎤 SevaMitraAI")
+
+# if not st.session_state.form_generated:
+
+#     if st.button("Start Assistance"):
+#         text1 = (
+#             "Welcome to SevaMitraAI, "
+#             "What type of revenue form do you want to fill, Please speak."
+#             )
+#         text_speech(text1, "en")  
+
+#         time.sleep(8)
+
+#         with st.spinner("🎤 Listening..."):
+#             audio_file = record_audio(
+#                 duration=5
+#             )
+#         answer = speech_to_english(
+#             audio_file
+#         )
+#         st.write(answer)
+#         #text_speech(f"Your answer:{answer}", "en")
+
+#         text_speech(f"You have selected: {answer}. Please confirm by saying Yes or No", "en")
+#         new_audio = record_audio(duration=5)
+#         confirm = speech_to_english(new_audio)
+#         st.write(confirm)
+#         if confirm == "Yes":
+#             form_name = answer
+
+#             if not form_name.strip():
+#                 st.warning(
+#                     "Please enter a form name"
+#                 )
+
+#             else:
+
+#                 with st.spinner(
+#                     "Generating Relevant Questions regarding the form"
+#                 ):
+#                     questions = generate_questions(form_name)
+#                     st.write(questions)
+
+# ============================================================
+# UI
+# ============================================================
+
 st.title("🎤 SevaMitraAI")
 
-#st.write(
-#    "Fill government forms using your voice."
-#)
-
-
 
 # ============================================================
-# STEP 1 — FORM SELECTION
+# STEP 1 — START
 # ============================================================
 
-if not st.session_state.form_generated:
-
-    if st.button("Start Assistance"):
-        text1 = (
-            "Welcome to SevaMitraAI, "
-            "What type of revenue form do you want to fill, Please speak."
-            )
-        text_speech(text1, "en")  
-
-        time.sleep(4)
-
-        with st.spinner("🎤 Listening..."):
-            audio_file = record_audio(
-                duration=5
-            )
-        answer = speech_to_english(
-            audio_file
-        )
-        
-        text_speech(f"Your answer:{answer}", "en")
-        
-
-    
-    # form_name = st.text_input(
-    #     "What form do you want to fill?",
-    #     placeholder="Example: Income Certificate"
-    # )
-
-
+if st.session_state.step == "start":
 
     if st.button(
-        "🤖 Generate Questions"
+        "🎤 Start Assistance",
+        key="start_assistance"
     ):
 
-        if not form_name.strip():
+        text1 = (
+            "Welcome to SevaMitraAI. "
+            "What type of revenue form do you want to fill? "
+            "Please speak."
+        )
 
-            st.warning(
-                "Please enter a form name."
-            )
+        text_speech(text1, "en")
 
-        else:
+        # Temporary solution
+        time.sleep(8)
 
-            with st.spinner(
-                "Llama 3.2 is generating the required questions..."
-            ):
+        st.session_state.step = "listen_form"
 
-                try:
-
-                    questions = generate_questions(
-                        form_name
-                    )
-
-                    if not isinstance(
-                        questions,
-                        list
-                    ):
-
-                        raise ValueError(
-                            "LLM did not return a list."
-                        )
-
-                    st.session_state.questions = questions
-
-                    st.session_state.form_generated = True
-
-                    st.session_state.question_index = 0
-
-                    st.session_state.responses = []
-
-                    st.session_state.current_answer = None
-
-                    st.rerun()
-
-                except Exception as e:
-
-                    st.error(
-                        "Could not generate questions."
-                    )
-
-                    st.exception(e)
+        st.rerun()
 
 
 # ============================================================
-# STEP 2 — ASK QUESTIONS
+# STEP 2 — LISTEN TO FORM NAME
 # ============================================================
 
-else:
+elif st.session_state.step == "listen_form":
 
-    questions = st.session_state.questions
+    with st.spinner("🎤 Listening..."):
 
-    index = st.session_state.question_index
-
-
-    # ========================================================
-    # ALL QUESTIONS COMPLETED
-    # ========================================================
-
-    if index >= len(questions):
-
-        st.success(
-            "🎉 All information has been collected!"
+        audio_file = record_audio(
+            duration=5
         )
 
-        st.header(
-            "📋 Collected Information"
+    answer = speech_to_english(audio_file)
+
+    st.session_state.answer = answer
+
+    st.write(
+        f"### You said: {answer}"
+    )
+
+    st.session_state.step = "confirm_form"
+
+    st.rerun()
+
+
+# ============================================================
+# STEP 3 — CONFIRM FORM
+# ============================================================
+
+elif st.session_state.step == "confirm_form":
+
+    answer = st.session_state.answer
+
+    text_speech(
+        f"You have selected {answer}. "
+        "Please confirm by saying Yes or No.",
+        "en"
+    )
+
+    time.sleep(4)
+
+    with st.spinner("🎤 Listening for confirmation..."):
+
+        new_audio = record_audio(
+            duration=5
         )
 
-        st.json(
-            st.session_state.responses
-        )
+    confirm = speech_to_english(new_audio)
 
-        # ----------------------------------------------------
-        # Download JSON
-        # ----------------------------------------------------
+    st.session_state.confirm = confirm
 
-        json_data = json.dumps(
-            st.session_state.responses,
-            indent=4,
-            ensure_ascii=False
-        )
+    st.write(
+        f"### Confirmation: {confirm}"
+    )
 
-        st.download_button(
-            label="⬇️ Download responses.json",
+    # Normalize Whisper output
+    confirm_clean = confirm.strip().lower()
 
-            data=json_data,
+    if "yes" in confirm_clean:
 
-            file_name="responses.json",
+        st.session_state.form_name = answer
 
-            mime="application/json"
-        )
+        st.session_state.step = "generate_questions"
 
-        # ----------------------------------------------------
-        # Start New Form
-        # ----------------------------------------------------
+        st.rerun()
 
-        if st.button(
-            "🔄 Start New Form"
-        ):
+    elif "no" in confirm_clean:
 
-            st.session_state.questions = []
+        st.session_state.step = "listen_form"
 
-            st.session_state.question_index = 0
-
-            st.session_state.responses = []
-
-            st.session_state.form_generated = False
-
-            st.session_state.current_answer = None
-
-            st.rerun()
-
-
-    # ========================================================
-    # CURRENT QUESTION
-    # ========================================================
+        st.rerun()
 
     else:
 
-        question = questions[index]
-
-        st.progress(
-            (index + 1) / len(questions)
-        )
-
-        st.subheader(
-            f"Question {index + 1} of {len(questions)}"
-        )
-
-        st.info(
-            question
+        st.warning(
+            "I couldn't understand your confirmation. "
+            "Please say Yes or No."
         )
 
 
-        # ====================================================
-        # RECORD ANSWER
-        # ====================================================
+# ============================================================
+# STEP 4 — GENERATE QUESTIONS
+# ============================================================
 
-        if st.button(
-            "🎙️ Record Answer"
+elif st.session_state.step == "generate_questions":
+
+    form_name = st.session_state.form_name
+
+    if not form_name.strip():
+
+        st.warning(
+            "Please provide a form name."
+        )
+
+        st.session_state.step = "listen_form"
+
+        st.rerun()
+
+    else:
+
+        with st.spinner(
+            "Generating relevant questions regarding the form..."
         ):
 
-            audio_file = None
-
-            try:
-
-                audio_file = record_audio(
-                    duration=10
-                )
-
-                with st.spinner(
-                    "🧠 Whisper is converting your speech to English..."
-                ):
-
-                    answer = speech_to_english(
-                        audio_file
-                    )
-
-                if answer:
-
-                    st.session_state.current_answer = answer
-
-                    st.success(
-                        "Answer detected!"
-                    )
-
-                    st.write(
-                        "### Your Answer"
-                    )
-
-                    st.write(
-                        answer
-                    )
-
-                else:
-
-                    st.warning(
-                        "I could not understand the answer. "
-                        "Please try again."
-                    )
-
-            except Exception as e:
-
-                st.error(
-                    "Error while processing your voice."
-                )
-
-                st.exception(e)
-
-            finally:
-
-                if (
-                    audio_file
-                    and os.path.exists(audio_file)
-                ):
-
-                    os.remove(audio_file)
-
-
-        # ====================================================
-        # SHOW CURRENT ANSWER
-        # ====================================================
-
-        if st.session_state.current_answer:
-
-            st.write(
-                "### Detected Answer"
+            questions = generate_questions(
+                form_name
             )
 
-            st.write(
-                st.session_state.current_answer
-            )
+        st.session_state.questions = questions
 
+        st.write("### Questions")
 
-            # =================================================
-            # SAVE AND NEXT
-            # =================================================
+        st.write(questions)
 
-            if st.button(
-                "✅ Save & Next"
-            ):
+        st.session_state.form_generated = True
 
-                response = {
-
-                    "question": question,
-
-                    "answer":
-                        st.session_state.current_answer
-                }
-
-                st.session_state.responses.append(
-                    response
-                )
-
-                save_to_json()
-
-                st.session_state.current_answer = None
-
-                st.session_state.question_index += 1
-
-                st.rerun()
+        
