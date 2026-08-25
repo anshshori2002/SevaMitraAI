@@ -20,9 +20,6 @@ function Sidebar({ isOpen, onClose }) {
 
   // Close sidebar on route change (mobile)
   useEffect(() => {
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
     onClose();
   }, [location.pathname]);
 
@@ -69,10 +66,6 @@ function Sidebar({ isOpen, onClose }) {
           <Link 
             to="/" 
             className={`nav-item ${location.pathname === '/' ? 'active' : ''}`}
-            onClick={() => {
-              localStorage.removeItem('sevamitra_active_session');
-              if (location.pathname === '/') window.location.reload();
-            }}
           >
             <MessageSquarePlus size={18} /> 
             <span>New Application</span>
