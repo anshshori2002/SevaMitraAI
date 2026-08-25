@@ -122,7 +122,14 @@ body {
   height: 100vh;
   position: relative;
   overflow-y: auto;
+  scrollbar-width: none;
   background-color: var(--bg-main);
+}
+
+.main-content::-webkit-scrollbar,
+.chat-scroll-area::-webkit-scrollbar,
+.voice-mode-overlay::-webkit-scrollbar {
+  display: none;
 }
 
 /* Custom Scrollbar */
@@ -205,6 +212,7 @@ body {
 .chat-scroll-area {
   flex: 1;
   overflow-y: auto;
+  scrollbar-width: none;
   display: flex;
   flex-direction: column;
   padding: 20px 0 140px 0;
@@ -581,6 +589,7 @@ input[type="text"], input[type="tel"], input[type="file"] {
   padding: 40px 24px;
   position: relative;
   text-align: center;
+  scrollbar-width: none;
   background: radial-gradient(circle at center, rgba(16, 163, 127, 0.08) 0%, rgba(33, 33, 33, 1) 70%);
 }
 

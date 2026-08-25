@@ -55,13 +55,15 @@ const SUPPORTED_LANGUAGES = [
 
 export function Home() {
   const navigate = useNavigate();
-  const [sessionId, setSessionId] = useState(() => `app-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`);
+  const [sessionId, setSessionId] = useState(() => localStorage.getItem('sevamitra_active_session') || '');
   const [step, setStep] = useState('start'); // start, processing, form, completed_form
   const [mode, setMode] = useState('voice'); // 'voice' or 'chat'
   const [selectedLang, setSelectedLang] = useState('hi-IN');
   const [ttsEnabled, setTtsEnabled] = useState(true);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [completedSummary, setCompletedSummary] = useState(null);
+  const [lastTranscription, setLastTranscription] = useState('');
+  const [sessionReady, setSessionReady] = useState(false);
   
   const [chatHistory, setChatHistory] = useState([
     {
@@ -86,13 +88,74 @@ export function Home() {
 
   // Initialize session on load
   useEffect(() => {
-    axios.post(`${API_URL}/session`, {}, { timeout: 3000 })
-      .then(res => {
-        if (res.data?.session_id) setSessionId(res.data.session_id);
-      })
-      .catch(err => {
-        console.warn("Backend session creation offline. Using resilient client session ID.", err.message);
+    const activeSessionId = localStorage.getItem('sevamitra_active_session');
+
+    const restoreLocalSession = () => {
+      const saved = activeSessionId ? getLocalSession(activeSessionId) : null;
+      if (!saved?.form_name) return false;
+
+      const responses = saved.responses || {};
+      const nextIndex = Math.min(
+        saved.currentQuestionIndex ?? Object.keys(responses).length,
+        Math.max((saved.questions || []).length - 1, 0)
+      );
+      setSessionId(activeSessionId);
+      setFormData({
+        form_name: saved.form_name,
+        questions: saved.questions || [],
+        currentQuestionIndex: nextIndex
       });
+      setCompletedSummary(saved.status === 'pending_docs' ? responses : null);
+      setStep(saved.status === 'pending_docs' ? 'completed_form' : 'form');
+      return true;
+    };
+
+    const restoreSession = async () => {
+      if (activeSessionId) {
+        try {
+          const res = await axios.get(`${API_URL}/session/${activeSessionId}`, { timeout: 3000 });
+          const saved = res.data;
+          const responses = saved.responses || {};
+          const nextIndex = Math.min(
+            Object.keys(responses).length,
+            Math.max((saved.questions || []).length - 1, 0)
+          );
+          setSessionId(activeSessionId);
+          setFormData({
+            form_name: saved.form_name || '',
+            questions: saved.questions || [],
+            currentQuestionIndex: nextIndex
+          });
+          setCompletedSummary(saved.status === 'pending_docs' ? responses : null);
+          setStep(saved.status === 'pending_docs' ? 'completed_form' : saved.form_name ? 'form' : 'start');
+          setSessionReady(true);
+          return;
+        } catch (err) {
+          console.warn("Could not restore the server session. Trying local session data.", err.message);
+          const sessionWasDeleted = err.response?.status === 404;
+          if (sessionWasDeleted) {
+            localStorage.removeItem('sevamitra_active_session');
+          }
+          if (!sessionWasDeleted && restoreLocalSession()) {
+            setSessionReady(true);
+            return;
+          }
+        }
+      }
+
+      try {
+        const res = await axios.post(`${API_URL}/session`, {}, { timeout: 3000 });
+        if (res.data?.session_id) {
+          setSessionId(res.data.session_id);
+          localStorage.setItem('sevamitra_active_session', res.data.session_id);
+          setSessionReady(true);
+        }
+      } catch (err) {
+        console.warn("Backend session creation failed. Voice input is disabled until the backend is available.", err.message);
+      }
+    };
+
+    restoreSession();
   }, []);
 
   // Text-To-Speech (TTS) function
@@ -184,6 +247,11 @@ export function Home() {
 
   // Toggle Voice Recording
   const toggleRecording = async () => {
+    if (!sessionReady) {
+      addMessage("The assistant is still connecting. Please try speaking again in a moment.", "bot");
+      return;
+    }
+
     if (isRecording) {
       if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
         mediaRecorderRef.current.stop();
@@ -224,16 +292,34 @@ export function Home() {
   const handleAudioSubmit = async (audioBlob) => {
     const activeSessionId = sessionId || `app-${Date.now()}`;
     setStep('processing');
+    setLastTranscription('');
     const payload = new FormData();
     payload.append('session_id', activeSessionId);
     payload.append('audio', audioBlob, 'voice_input.wav');
     
     try {
-      if (!formData.form_name) {
+      if (step === 'confirm_form') {
+        payload.append('step', 'form_confirmation');
+        const res = await axios.post(`${API_URL}/process-audio`, payload, { timeout: 90000 });
+        const transcription = res.data.translated_text || '';
+        setLastTranscription(transcription || 'No speech detected.');
+        addMessage(`🎤 "${transcription || 'No speech detected.'}"`, "user");
+
+        if (/\b(yes|yeah|yep|correct|right|continue|proceed|haan|ha|ji)\b/i.test(transcription)) {
+          confirmForm();
+        } else {
+          rejectForm();
+        }
+      } else if (!formData.form_name) {
         payload.append('step', 'form_selection');
-        const res = await axios.post(`${API_URL}/process-audio`, payload, { timeout: 15000 });
+        const res = await axios.post(`${API_URL}/process-audio`, payload, { timeout: 90000 });
+
+        if (res.data.translated_text) {
+          setLastTranscription(res.data.translated_text);
+        }
         
         if (res.data.error) {
+          setLastTranscription(res.data.translated_text || 'No speech detected.');
           addMessage(res.data.error, "bot");
           setStep('start');
           return;
@@ -242,25 +328,30 @@ export function Home() {
         addMessage(`🎤 "${res.data.translated_text}"`, "user");
         
         if (res.data.questions && res.data.questions.length > 0) {
+          localStorage.setItem('sevamitra_active_session', activeSessionId);
           setFormData({
             form_name: res.data.form_name,
             questions: res.data.questions,
             currentQuestionIndex: 0
           });
-          const firstQuestion = res.data.questions[0];
-          addMessage(`I will help you apply for ${res.data.form_name}. Here is question 1: ${firstQuestion}`, "bot");
-          setStep('form');
+          addMessage(`I understood ${res.data.form_name}. Shall I start asking the questions? Please confirm.`, "bot");
+          setStep('confirm_form');
         } else {
-          addMessage("Could not determine the certificate type. Please speak again or select an option.", "bot");
+          addMessage("I heard your words, but I could not identify the form. Please speak the form name again.", "bot");
           setStep('start');
         }
       } else {
         payload.append('step', 'answer_question');
         payload.append('question_index', formData.currentQuestionIndex);
         
-        const res = await axios.post(`${API_URL}/process-audio`, payload, { timeout: 15000 });
+        const res = await axios.post(`${API_URL}/process-audio`, payload, { timeout: 90000 });
+
+        if (res.data.answer) {
+          setLastTranscription(res.data.answer);
+        }
         
         if (res.data.error) {
+          setLastTranscription(res.data.answer || 'No speech detected.');
           addMessage(res.data.error, "bot");
           setStep('form');
           return;
@@ -268,22 +359,38 @@ export function Home() {
 
         addMessage(`🎤 "${res.data.answer}"`, "user");
         
-        if (res.data.status === 'pending_docs') {
+        const isLastQuestion = formData.currentQuestionIndex >= formData.questions.length - 1;
+        if (res.data.status === 'pending_docs' || isLastQuestion) {
           await handleFormCompletion();
         } else {
           const nextIndex = formData.currentQuestionIndex + 1;
-          setFormData(prev => ({ ...prev, currentQuestionIndex: nextIndex }));
           const nextQuestion = formData.questions[nextIndex];
-          addMessage(`Question ${nextIndex + 1}: ${nextQuestion}`, "bot");
-          setStep('form');
+          if (nextQuestion) {
+            setFormData(prev => ({ ...prev, currentQuestionIndex: nextIndex }));
+            const saved = getLocalSession(activeSessionId) || {};
+            saveLocalSession(activeSessionId, {
+              ...saved,
+              session_id: activeSessionId,
+              form_name: formData.form_name,
+              questions: formData.questions,
+              responses: { ...(saved.responses || {}), [res.data.question]: res.data.answer },
+              currentQuestionIndex: nextIndex,
+              status: 'in_progress'
+            });
+            addMessage(`Question ${nextIndex + 1}: ${nextQuestion}`, "bot");
+            setStep('form');
+          } else {
+            await handleFormCompletion();
+          }
         }
       }
     } catch (error) {
       console.warn("Backend audio processing unavailable. Applying client speech capture fallback.", error.message);
       
       if (!formData.form_name) {
-        // Default to Income Certificate if voice detection was unavailable in demo
-        selectPreset('Income Certificate');
+        setLastTranscription(prev => prev || 'Speech processing did not complete.');
+        addMessage("I couldn't finish processing that speech. Please speak the form name again.", "bot");
+        setStep('start');
       } else {
         const currentQ = formData.questions[formData.currentQuestionIndex];
         const sampleAnswer = "Voice Recorded Response (Verified)";
@@ -310,6 +417,7 @@ export function Home() {
   const selectPreset = async (formName) => {
     const activeSessionId = sessionId || `app-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
     if (!sessionId) setSessionId(activeSessionId);
+    localStorage.setItem('sevamitra_active_session', activeSessionId);
     
     setStep('processing');
     addMessage(`I want to apply for ${formName}`, "user");
@@ -345,9 +453,8 @@ export function Home() {
         status: 'in_progress'
       });
 
-      const firstQuestion = questions[0];
-      addMessage(`Great! I will guide you through the ${formName} application. Question 1: ${firstQuestion}`, "bot");
-      setStep('form');
+      addMessage(`You selected ${formName}. Shall I start asking the questions? Please confirm.`, "bot");
+      setStep('confirm_form');
     } catch (error) {
       console.warn("Backend offline or waking up. Seamlessly applying standard revenue questions for:", formName);
       
@@ -365,10 +472,20 @@ export function Home() {
         status: 'in_progress'
       });
 
-      const firstQuestion = fallbackQuestions[0];
-      addMessage(`Great! I will guide you step-by-step through the ${formName} application. Question 1: ${firstQuestion}`, "bot");
-      setStep('form');
+      addMessage(`You selected ${formName}. Shall I start asking the questions? Please confirm.`, "bot");
+      setStep('confirm_form');
     }
+  };
+
+  const confirmForm = () => {
+    setStep('form');
+    addMessage(`Here is question 1: ${formData.questions[0]}`, "bot");
+  };
+
+  const rejectForm = () => {
+    setFormData({ form_name: '', questions: [], currentQuestionIndex: 0 });
+    setStep('start');
+    addMessage("Okay. Please speak the form name again.", "bot");
   };
 
   const latestBotMessage = [...chatHistory].reverse().find(m => m.sender === 'bot')?.text || '';
@@ -522,7 +639,7 @@ export function Home() {
           ) : (
             <>
               <div className="voice-status-text">
-                {isRecording ? "Listening to your voice..." : (
+                {!sessionReady ? "Connecting to the assistant..." : isRecording ? "Listening to your voice..." : (
                   isSpeaking ? "SevaMitra is speaking..." : (
                     step === 'processing' ? "Thinking..." : "Tap the sphere to speak"
                   )
@@ -533,8 +650,26 @@ export function Home() {
                 {latestBotMessage}
               </div>
 
+              {step === 'confirm_form' && (
+                <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', marginTop: '16px' }}>
+                  <button className="btn btn-primary" onClick={confirmForm}>Yes, continue</button>
+                  <button className="btn btn-secondary" onClick={rejectForm}>No, choose again</button>
+                </div>
+              )}
+
+              {lastTranscription && (
+                <div style={{ width: 'min(90%, 560px)', marginTop: '16px', padding: '12px 16px', border: '1px solid var(--border-color)', borderRadius: '10px', background: 'var(--bg-input)', textAlign: 'left' }}>
+                  <div style={{ color: 'var(--text-secondary)', fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '4px' }}>
+                    You said
+                  </div>
+                  <div style={{ color: 'var(--text-primary)', fontSize: '0.95rem' }}>
+                    {lastTranscription}
+                  </div>
+                </div>
+              )}
+
               {/* Animated Interactive Voice Orb */}
-              <div className="voice-orb-container" onClick={toggleRecording}>
+              <div className="voice-orb-container" onClick={toggleRecording} aria-disabled={!sessionReady}>
                 <div className="voice-ring"></div>
                 <div className="voice-ring"></div>
                 <div className="voice-ring"></div>
@@ -708,6 +843,7 @@ export function Home() {
                 boxShadow: isRecording ? '0 0 25px rgba(239, 68, 68, 0.5)' : '0 4px 20px var(--accent-glow)'
               }}
               onClick={toggleRecording}
+              disabled={!sessionReady}
             >
               {isRecording ? (
                 <>
@@ -717,7 +853,7 @@ export function Home() {
               ) : (
                 <>
                   <Mic size={22} />
-                  <span>Tap to Speak Your Answer</span>
+                  <span>{sessionReady ? 'Tap to Speak Your Answer' : 'Connecting...'}</span>
                 </>
               )}
             </button>

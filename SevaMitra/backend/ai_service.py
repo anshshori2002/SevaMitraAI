@@ -4,12 +4,49 @@ import whisper
 import os
 
 # Append FFmpeg to PATH programmatically so VS Code doesn't need a full restart
-FFMPEG_PATH = r"C:\Users\ankit\AppData\Local\Microsoft\WinGet\Packages\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\ffmpeg-9.0-full_build\bin"
-os.environ["PATH"] += os.pathsep + FFMPEG_PATH
+#FFMPEG_PATH = r"C:\Users\ankit\AppData\Local\Microsoft\WinGet\Packages\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\ffmpeg-9.0-full_build\bin"
+#os.environ["PATH"] += os.pathsep + FFMPEG_PATH
 
 OLLAMA_URL = "http://localhost:11434/api/generate"
 LLAMA_MODEL = "llama3.2"
 WHISPER_MODEL = "base"
+
+SUPPORTED_FORMS = {
+    "income certificate": [
+        "What is your full legal name as per government records?",
+        "What is your father's or husband's name?",
+        "What is your annual family income from all sources in Rupees?",
+        "What is your permanent residential address and district?"
+    ],
+    "caste certificate": [
+        "What is the applicant's full legal name?",
+        "Which caste or community category are you applying for?",
+        "What is your father's name and native village or district?",
+        "What is your permanent residential address with Pincode?"
+    ],
+    "domicile certificate": [
+        "What is your full name as per Aadhaar?",
+        "How many years have you been continuously residing in this state?",
+        "What is your current permanent residential address?",
+        "What is your Aadhaar Card number or Voter ID?"
+    ],
+    "solvency certificate": [
+        "What is the full name of the property owner or applicant?",
+        "What is the total solvency guarantee valuation amount in Rupees?",
+        "What are the property details and survey numbers?",
+        "What is your permanent address and contact number?"
+    ]
+}
+
+def find_supported_form(text: str):
+    normalized_text = " ".join(text.lower().split())
+    for form_name in SUPPORTED_FORMS:
+        if form_name in normalized_text:
+            return form_name.title()
+    return None
+
+def fallback_questions(form_name: str) -> list:
+    return SUPPORTED_FORMS.get(form_name.lower(), [])
 
 # Load Whisper lazily to avoid blocking startup
 _whisper_model = None
@@ -22,32 +59,24 @@ def get_whisper_model():
     return _whisper_model
 
 def ask_llama(prompt: str) -> str:
-    print("Using HuggingFace Open Source API...")
-    API_URL = "https://api-inference.huggingface.co/models/HuggingFaceH4/zephyr-7b-beta"
-    
+    print("Using local Llama 3.2 through Ollama...")
     payload = {
-        "inputs": prompt,
-        "parameters": {"max_new_tokens": 150, "return_full_text": False}
+        "model": LLAMA_MODEL,
+        "prompt": prompt,
+        "stream": False,
+        "options": {"temperature": 0.2}
     }
     
     try:
-        response = requests.post(API_URL, json=payload, timeout=15)
+        response = requests.post(OLLAMA_URL, json=payload, timeout=60)
         response.raise_for_status()
         result = response.json()
-        if isinstance(result, list) and len(result) > 0 and 'generated_text' in result[0]:
-            return result[0]['generated_text']
-        else:
-            raise ValueError("Unexpected API response format")
+        if isinstance(result, dict) and isinstance(result.get("response"), str):
+            return result["response"]
+        raise ValueError("Unexpected Ollama response format")
     except Exception as e:
-        print(f"Open Source API failed or rate limited. Using MVP fallback. Error: {e}")
-        # MVP Fallback so the UI continues to work flawlessly
-        form_name = prompt.split("FORM NAME: ")[1].split("\n")[0] if "FORM NAME: " in prompt else "this form"
-        return json.dumps([
-            f"What is your full legal name for the {form_name}?",
-            "What is your date of birth?",
-            "What is your current residential address?",
-            "What is your Aadhaar or ID number?"
-        ])
+        print(f"Local Llama 3.2 request failed. No questions generated. Error: {e}")
+        return "[]"
 
 def generate_questions(form_name: str) -> list:
     prompt = f"""
@@ -95,11 +124,11 @@ Now generate the questions for:
     try:
         questions = json.loads(response)
         if not isinstance(questions, list):
-            return ["Could not generate specific questions. What is your name?", "What is your address?"]
+            return []
         return questions
     except json.JSONDecodeError:
         print(f"Failed to parse JSON: {response}")
-        return ["What is your full name?", "What is your current residential address?"]
+        return []
 
 def speech_to_english(audio_file_path: str) -> str:
     model = get_whisper_model()

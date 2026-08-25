@@ -8,7 +8,7 @@ import uuid
 import json
 
 from backend.db import get_db, FormSession, PaymentMock, Document
-from backend.ai_service import speech_to_english, generate_questions, ask_llama
+from backend.ai_service import speech_to_english, generate_questions, fallback_questions, find_supported_form, ask_llama
 
 from pydantic import BaseModel
 
@@ -138,9 +138,19 @@ async def process_audio(
     if not translated_text:
         return {"error": "Could not understand audio. Please try again."}
 
+    if step == "form_confirmation":
+        return {"translated_text": translated_text}
+
     if step == "form_selection":
-        form_name = translated_text
-        questions = generate_questions(form_name)
+        supported_form = find_supported_form(translated_text)
+        form_name = supported_form or translated_text
+        questions = fallback_questions(form_name) if supported_form else generate_questions(form_name)
+
+        if not questions:
+            return {
+                "error": "I heard your words, but I could not prepare this form. Please speak the form name again.",
+                "translated_text": translated_text
+            }
         
         session.form_name = form_name
         session.questions = questions
@@ -153,16 +163,19 @@ async def process_audio(
             return {"error": "Invalid question index"}
         
         question = session.questions[question_index]
-        responses = session.responses or {}
+        responses = dict(session.responses or {})
         responses[question] = translated_text
         session.responses = responses
         
-        # Check if all questions are answered
-        if len(responses) >= len(session.questions):
+        # Complete by question position so duplicate generated question text
+        # cannot prevent the final question from completing the form.
+        if question_index == len(session.questions) - 1:
             session.status = "pending_docs"
             # Create mock payment in advance for the next step
-            mock_payment = PaymentMock(session_id=session_id, amount=150)
-            db.add(mock_payment)
+            existing_payment = db.query(PaymentMock).filter(PaymentMock.session_id == session_id).first()
+            if not existing_payment:
+                mock_payment = PaymentMock(session_id=session_id, amount=150)
+                db.add(mock_payment)
             
         db.commit()
         return {"question": question, "answer": translated_text, "status": session.status}
@@ -205,14 +218,16 @@ async def process_text(
         return {"error": "Invalid question index"}
 
     question = session.questions[request.question_index]
-    responses = session.responses or {}
+    responses = dict(session.responses or {})
     responses[question] = request.text
     session.responses = responses
 
-    if len(responses) >= len(session.questions):
+    if request.question_index == len(session.questions) - 1:
         session.status = "pending_docs"
-        mock_payment = PaymentMock(session_id=session.session_id, amount=150)
-        db.add(mock_payment)
+        existing_payment = db.query(PaymentMock).filter(PaymentMock.session_id == session.session_id).first()
+        if not existing_payment:
+            mock_payment = PaymentMock(session_id=session.session_id, amount=150)
+            db.add(mock_payment)
 
     db.commit()
     return {"question": question, "answer": request.text, "status": session.status}
@@ -295,3 +310,4 @@ def get_dashboard_stats(db: Session = Depends(get_db)):
         "revenue": total_revenue,
         "recent_forms": recent_data
     }
+
