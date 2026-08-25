@@ -203,6 +203,12 @@ export function Home() {
     }
   }, [chatHistory, step, isRecording, completedSummary]);
 
+  useEffect(() => () => {
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+  }, []);
+
   // Handle Recording Timer
   useEffect(() => {
     if (isRecording) {
@@ -488,6 +494,33 @@ export function Home() {
     addMessage("Okay. Please speak the form name again.", "bot");
   };
 
+  const startNewApplication = async () => {
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    localStorage.removeItem('sevamitra_active_session');
+    setSessionId('');
+    setSessionReady(false);
+    setStep('start');
+    setCompletedSummary(null);
+    setLastTranscription('');
+    setFormData({ form_name: '', questions: [], currentQuestionIndex: 0 });
+    setChatHistory([{
+      id: 'welcome-msg',
+      sender: 'bot',
+      text: 'Namaste! I am SevaMitraAI, your voice assistant for revenue department certificates. Which service would you like to apply for?'
+    }]);
+
+    try {
+      const res = await axios.post(`${API_URL}/session`, {}, { timeout: 3000 });
+      if (res.data?.session_id) {
+        setSessionId(res.data.session_id);
+        localStorage.setItem('sevamitra_active_session', res.data.session_id);
+        setSessionReady(true);
+      }
+    } catch (err) {
+      console.warn("Could not create a new application session.", err.message);
+    }
+  };
+
   const latestBotMessage = [...chatHistory].reverse().find(m => m.sender === 'bot')?.text || '';
 
   return (
@@ -628,7 +661,7 @@ export function Home() {
                   <FolderCheck size={14} /> View in My Filled Forms
                 </button>
                 <button 
-                  onClick={() => window.location.reload()} 
+                  onClick={startNewApplication}
                   style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', fontSize: '0.8rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}
                 >
                   <RefreshCw size={14} /> Start New Form
