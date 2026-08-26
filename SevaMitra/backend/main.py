@@ -194,6 +194,8 @@ async def process_audio(
         supported_form = find_supported_form(translated_text)
         form_name = supported_form or translated_text
         questions = fallback_questions(form_name, language=language) if supported_form else generate_questions(form_name, language=language)
+        if supported_form == "Income Certificate" and not any("aadhaar" in question.lower() or "आधार" in question for question in questions):
+            questions.append("What is your Aadhaar Card number or Voter ID?")
 
         if not questions:
             return {
@@ -240,6 +242,8 @@ async def select_form(
         
     supported_form = find_supported_form(request.form_name)
     questions = fallback_questions(supported_form or request.form_name, language=request.language) if supported_form else generate_questions(request.form_name, language=request.language)
+    if supported_form == "Income Certificate" and not any("aadhaar" in question.lower() or "आधार" in question for question in questions):
+        questions.append("What is your Aadhaar Card number or Voter ID?")
     session.form_name = request.form_name
     session.questions = questions
     session.responses = {}

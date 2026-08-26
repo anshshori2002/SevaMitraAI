@@ -12,7 +12,7 @@ SevaMitraAI is an intelligent, voice-first citizen assistance platform engineere
 - **🌐 Multilingual Support**: Speak or type in Hindi (हिंदी), English, Marathi (मराठी), Tamil (தமிழ்), Telugu (తెలుగు), Bengali (বাংলা), Gujarati (ગુજરાતી), and regional dialects.
 - **📋 Structured Form Preview & Editing**: Automatically transforms conversational Q&A into official Revenue Department application formats with inline field correction.
 - **🗂️ "My Filled Forms" History**: View and track all past submitted forms and certificates in one place.
-- **📄 Document Capture & AI Verification**: Upload ID proofs (Aadhaar, Voter ID, PAN) with simulated OCR validation.
+- **📄 Document Capture & OCR Verification**: Upload a clear Aadhaar or government ID image; Tesseract OCR extracts document text and ID numbers before comparing them with speech-filled form data.
 - **💳 Simulated Payment Gateway**: Complete statutory e-District processing fee payments with receipt generation.
 - **📍 Real-Time Status Tracking**: Instant status lookup using departmental Tracking IDs (e.g. `TRK-A1B2C3D4`).
 - **📊 Operational Telemetry Dashboard**: Live metrics tracking total forms, completion rates, pending stages, and revenue.
@@ -35,9 +35,9 @@ SevaMitraAI is an intelligent, voice-first citizen assistance platform engineere
                              │              │             │
                              ▼              ▼             ▼
                      ┌──────────────┐ ┌───────────┐ ┌───────────┐
-                     │OpenAI Whisper│ │HuggingFace│ │  SQLite   │
-                     │  (STT Engine)│ │Open Source│ │(Encrypted │
-                     │  with FFmpeg │ │  LLM API  │ │ Local DB)│
+                     │OpenAI Whisper│ │ Ollama    │ │  SQLite   │
+                     │  (STT Engine)│ │ Llama 3.2 │ │ Local DB  │
+                     │  with FFmpeg │ │ (local LLM)│ │           │
                      └──────────────┘ └───────────┘ └───────────┘
 ```
 
@@ -52,6 +52,14 @@ Before running the project locally, ensure you have:
    - **Windows**: `winget install ffmpeg`
    - **macOS**: `brew install ffmpeg`
    - **Linux**: `sudo apt install ffmpeg`
+4. **Ollama** installed and running:
+   ```bash
+   ollama pull llama3.2
+   ollama serve
+   ```
+5. **Tesseract OCR** installed for document verification:
+   - **Windows**: `winget install --id tesseract-ocr.tesseract --exact`
+   - Ensure `tesseract.exe` is available at `C:\Program Files\Tesseract-OCR\tesseract.exe`.
 
 ---
 
@@ -81,9 +89,9 @@ pip install -r backend/requirements.txt
 $env:PYTHONPATH = "."        # On Linux/macOS: export PYTHONPATH="."
 
 # 4. Start the FastAPI backend server
-python -m uvicorn backend.main:app --reload --port 8000
+python -m uvicorn backend.main:app --reload --port 8001
 ```
-> Backend will be running live at: `http://localhost:8000` (API Docs: `http://localhost:8000/docs`)
+> Backend will be running live at: `http://localhost:8001` (API Docs: `http://localhost:8001/docs`).
 
 ---
 
@@ -111,12 +119,12 @@ npm run dev
 2. **Citizen Authentication**: Click **"Citizen Sign In"** in the sidebar to log in via mobile OTP (Demo mode accepts any 4 digits).
 3. **Start an Application**:
    - Choose a preset service (*Income, Caste, Domicile, Solvency*) or simply speak/type what you need.
-   - Tap the **Voice Orb** or hold the mic button to answer questions in Hindi or English.
+   - Tap the **Voice Orb** or hold the mic button to answer questions in the selected supported language.
 4. **Structured Form Confirmation**:
    - Once all questions are answered, review the generated form summary on screen.
    - Click **"Edit / Review Form"** to open the full official document preview and correct any typos.
 5. **Document Capture & Verification**:
-   - Upload supporting documents (Aadhaar / Voter ID) for automated validation.
+   - Upload a clear PNG, JPG, or WEBP Aadhaar/ID image. OCR reads the document first, then compares its name and ID data with the speech-filled form. Payment is blocked when values do not match.
 6. **Payment & Receipt**:
    - Pay the simulated ₹150 processing fee and receive your unique **Tracking ID**.
 7. **Track Application**:
@@ -132,12 +140,12 @@ npm run dev
 |---|---|---|
 | `POST` | `/api/session` | Create a new stateless citizen application session |
 | `GET` | `/api/session/{id}` | Fetch current state, form fields & captured answers |
-| `POST` | `/api/select-form` | Select revenue service & trigger LLM question generation |
+| `POST` | `/api/select-form` | Select a revenue service; supported forms use localized hardcoded questions |
 | `POST` | `/api/process-audio` | Ingest audio speech, transcribe with Whisper & advance state |
 | `POST` | `/api/process-text` | Ingest text response & advance form state |
 | `POST` | `/api/update-response`| Inline field correction on structured form |
 | `GET` | `/api/applications` | Retrieve all citizen application histories |
-| `POST` | `/api/upload-document`| Upload supporting documents with mock OCR validation |
+| `POST` | `/api/upload-document`| OCR an ID image and compare extracted fields with speech-filled responses |
 | `POST` | `/api/pay` | Process payment & issue official Tracking ID |
 | `GET` | `/api/track-status/{tid}`| Check real-time departmental application status |
 | `GET` | `/api/dashboard/stats` | Telemetry metrics for operational dashboard |
@@ -155,4 +163,4 @@ Detailed deployment instructions are available in [DEPLOYMENT.md](DEPLOYMENT.md)
 ---
 
 ## 🔒 Privacy & Compliance
-SevaMitraAI strictly isolates local demographic data storage from cloud AI operations to protect Personally Identifiable Information (PII) in compliance with state revenue privacy guidelines.
+SevaMitraAI stores session data in local SQLite and uses local Whisper and Ollama services for speech and question generation. Document OCR is performed locally through Tesseract. This is a demonstration; secure production use requires access controls, encryption, retention policies, and a formal privacy review.

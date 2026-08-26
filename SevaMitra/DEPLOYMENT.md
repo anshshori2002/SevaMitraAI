@@ -1,6 +1,6 @@
 # 🚀 SevaMitraAI Deployment Guide
 
-This guide explains how to deploy the frontend to **Vercel** or **Netlify**, and the FastAPI AI backend to **Render / Railway / Hugging Face Spaces**.
+This guide explains how to deploy the frontend to **Vercel** or **Netlify**, and the FastAPI backend to a Python host that supports FFmpeg, Tesseract, and a reachable Ollama service.
 
 ---
 
@@ -39,9 +39,9 @@ The repository is pre-configured with `frontend/public/_redirects` for Netlify c
 
 ---
 
-## 🐍 3. Deploy FastAPI AI Backend (Free on Render / Railway)
+## 🐍 3. Deploy FastAPI Backend
 
-Because Python Whisper and Torch require a persistent Python runtime with FFmpeg, deploy the backend to **Render**:
+Because Whisper, Ollama, and Tesseract require runtime services, use a host where these dependencies can be installed and maintained. A basic hosted Python service does not automatically provide Ollama or Tesseract.
 
 1. Go to **[Render.com](https://dashboard.render.com/)** and click **New + → Web Service**.
 2. Connect your GitHub repository (`SevaMitraAI`).
@@ -51,4 +51,5 @@ Because Python Whisper and Torch require a persistent Python runtime with FFmpeg
    - **Start Command**: `python -m uvicorn backend.main:app --host 0.0.0.0 --port $PORT`
 4. Add Environment Variable:
    - `PYTHONPATH`: `.`
-5. Once deployed, copy your Render web service URL (e.g. `https://sevamitra-backend.onrender.com`) and paste it as `VITE_API_URL` on Vercel/Netlify!
+5. Install and configure FFmpeg and Tesseract OCR on the host. Run Ollama with the `llama3.2` model and make it reachable at `http://localhost:11434`.
+6. Once deployed, set `VITE_API_URL=https://your-backend-url/api` on Vercel/Netlify. The current OCR implementation accepts image files, not PDFs.

@@ -1,6 +1,9 @@
-openai
-streamlit
-python
-sounddevice
-scipy
+fastapi
+uvicorn
+python-multipart
 openai-whisper
+requests
+sqlalchemy
+pydantic
+pillow
+pytesseract
