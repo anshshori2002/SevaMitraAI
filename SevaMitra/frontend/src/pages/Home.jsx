@@ -43,6 +43,15 @@ const FALLBACK_QUESTIONS = {
   ]
 };
 
+const LOCALIZED_INCOME_QUESTIONS = {
+  'hi-IN': ['सरकारी रिकॉर्ड के अनुसार आपका पूरा कानूनी नाम क्या है?', 'आपके पिता या पति का नाम क्या है?', 'सभी स्रोतों से आपकी वार्षिक पारिवारिक आय रुपये में कितनी है?', 'आपका स्थायी आवासीय पता और जिला क्या है?'],
+  'mr-IN': ['शासकीय नोंदीनुसार तुमचे संपूर्ण कायदेशीर नाव काय आहे?', 'तुमच्या वडिलांचे किंवा पतीचे नाव काय आहे?', 'सर्व स्रोतांमधून तुमचे वार्षिक कौटुंबिक उत्पन्न रुपयांत किती आहे?', 'तुमचा कायमस्वरूपी निवासी पत्ता आणि जिल्हा कोणता आहे?'],
+  'ta-IN': ['அரசுப் பதிவுகளின்படி உங்கள் முழு சட்டப்பூர்வ பெயர் என்ன?', 'உங்கள் தந்தை அல்லது கணவரின் பெயர் என்ன?', 'அனைத்து ஆதாரங்களிலிருந்தும் உங்கள் ஆண்டு குடும்ப வருமானம் ரூபாயில் எவ்வளவு?', 'உங்கள் நிரந்தர குடியிருப்பு முகவரி மற்றும் மாவட்டம் என்ன?'],
+  'te-IN': ['ప్రభుత్వ రికార్డుల ప్రకారం మీ పూర్తి చట్టపరమైన పేరు ఏమిటి?', 'మీ తండ్రి లేదా భర్త పేరు ఏమిటి?', 'అన్ని వనరుల నుండి మీ వార్షిక కుటుంబ ఆదాయం రూపాయల్లో ఎంత?', 'మీ శాశ్వత నివాస చిరునామా మరియు జిల్లా ఏమిటి?'],
+  'bn-IN': ['সরকারি নথি অনুযায়ী আপনার সম্পূর্ণ আইনগত নাম কী?', 'আপনার বাবা বা স্বামীর নাম কী?', 'সমস্ত উৎস থেকে আপনার বার্ষিক পারিবারিক আয় কত টাকা?', 'আপনার স্থায়ী বাসার ঠিকানা এবং জেলা কী?'],
+  'gu-IN': ['સરકારી રેકોર્ડ મુજબ તમારું સંપૂર્ણ કાનૂની નામ શું છે?', 'તમારા પિતા અથવા પતિનું નામ શું છે?', 'તમારી તમામ સ્ત્રોતોમાંથી વાર્ષિક કૌટુંબિક આવક રૂપિયા કેટલી છે?', 'તમારું કાયમી રહેણાંક સરનામું અને જિલ્લો કયો છે?']
+};
+
 const SUPPORTED_LANGUAGES = [
   { code: 'hi-IN', label: 'हिंदी (Hindi)' },
   { code: 'en-IN', label: 'English (India)' },
@@ -53,17 +62,83 @@ const SUPPORTED_LANGUAGES = [
   { code: 'gu-IN', label: 'ગુજરાતી (Gujarati)' },
 ];
 
+const CONFIRMATION_MESSAGES = {
+  'en-IN': {
+    understood: (form) => `I understood ${form}. Shall I start asking the questions? Please confirm.`,
+    selected: (form) => `You selected ${form}. Shall I start asking the questions? Please confirm.`,
+    retry: 'Okay. Please speak the form name again.',
+    yes: 'Yes, continue',
+    no: 'No, choose again',
+  },
+  'hi-IN': {
+    understood: (form) => `मैंने ${form} समझ लिया है। क्या मैं सवाल पूछना शुरू करूँ? कृपया पुष्टि करें।`,
+    selected: (form) => `आपने ${form} चुना है। क्या मैं सवाल पूछना शुरू करूँ? कृपया पुष्टि करें।`,
+    retry: 'ठीक है। कृपया फॉर्म का नाम फिर से बोलें।',
+    yes: 'हाँ, जारी रखें',
+    no: 'नहीं, फिर से चुनें',
+  },
+  'mr-IN': {
+    understood: (form) => `मला ${form} समजले आहे. मी प्रश्न विचारायला सुरुवात करू का? कृपया पुष्टी करा.`,
+    selected: (form) => `तुम्ही ${form} निवडले आहे. मी प्रश्न विचारायला सुरुवात करू का? कृपया पुष्टी करा.`,
+    retry: 'ठीक आहे. कृपया फॉर्मचे नाव पुन्हा बोला.',
+    yes: 'होय, सुरू ठेवा',
+    no: 'नाही, पुन्हा निवडा',
+  },
+  'ta-IN': {
+    understood: (form) => `${form} என்பதை புரிந்துகொண்டேன். கேள்விகளைத் தொடங்கவா? உறுதிப்படுத்தவும்.`,
+    selected: (form) => `நீங்கள் ${form} தேர்ந்தெடுத்துள்ளீர்கள். கேள்விகளைத் தொடங்கவா? உறுதிப்படுத்தவும்.`,
+    retry: 'சரி. படிவத்தின் பெயரை மீண்டும் சொல்லுங்கள்.',
+    yes: 'ஆம், தொடரவும்',
+    no: 'இல்லை, மீண்டும் தேர்வு செய்க',
+  },
+  'te-IN': {
+    understood: (form) => `${form} అని అర్థమైంది. ప్రశ్నలు అడగడం ప్రారంభించనా? దయచేసి నిర్ధారించండి.`,
+    selected: (form) => `మీరు ${form} ఎంచుకున్నారు. ప్రశ్నలు అడగడం ప్రారంభించనా? దయచేసి నిర్ధారించండి.`,
+    retry: 'సరే. దయచేసి ఫారమ్ పేరు మళ్లీ చెప్పండి.',
+    yes: 'అవును, కొనసాగించండి',
+    no: 'కాదు, మళ్లీ ఎంచుకోండి',
+  },
+  'bn-IN': {
+    understood: (form) => `আমি ${form} বুঝেছি। প্রশ্নগুলি শুরু করব কি? অনুগ্রহ করে নিশ্চিত করুন।`,
+    selected: (form) => `আপনি ${form} নির্বাচন করেছেন। প্রশ্নগুলি শুরু করব কি? অনুগ্রহ করে নিশ্চিত করুন।`,
+    retry: 'ঠিক আছে। অনুগ্রহ করে ফর্মের নাম আবার বলুন।',
+    yes: 'হ্যাঁ, চালিয়ে যান',
+    no: 'না, আবার নির্বাচন করুন',
+  },
+  'gu-IN': {
+    understood: (form) => `હું ${form} સમજી ગયો છું. શું હું પ્રશ્નો પૂછવાનું શરૂ કરું? કૃપા કરીને પુષ્ટિ કરો.`,
+    selected: (form) => `તમે ${form} પસંદ કર્યું છે. શું હું પ્રશ્નો પૂછવાનું શરૂ કરું? કૃપા કરીને પુષ્ટિ કરો.`,
+    retry: 'ઠીક છે. કૃપા કરીને ફોર્મનું નામ ફરીથી બોલો.',
+    yes: 'હા, ચાલુ રાખો',
+    no: 'ના, ફરીથી પસંદ કરો',
+  },
+};
+
+const WELCOME_MESSAGES = {
+  'en-IN': 'Hello! I am SevaMitraAI, your voice assistant for government certificates. Which service would you like to apply for?',
+  'hi-IN': 'नमस्ते! मैं सरकारी प्रमाण पत्रों के लिए आपका वॉइस सहायक सेवामित्र हूँ। आप किस सेवा के लिए आवेदन करना चाहते हैं?',
+  'mr-IN': 'नमस्कार! मी सरकारी प्रमाणपत्रांसाठी तुमचा आवाज सहाय्यक सेवामित्र आहे. तुम्हाला कोणत्या सेवेसाठी अर्ज करायचा आहे?',
+  'ta-IN': 'வணக்கம்! அரசு சான்றிதழ்களுக்கு நான் உங்கள் குரல் உதவியாளர் சேவாமித்ரா. நீங்கள் எந்த சேவைக்கு விண்ணப்பிக்க விரும்புகிறீர்கள்?',
+  'te-IN': 'నమస్కారం! ప్రభుత్వ ధృవపత్రాల కోసం నేను మీ వాయిస్ సహాయకుడు సేవామిత్ర. మీరు ఏ సేవకు దరఖాస్తు చేయాలనుకుంటున్నారు?',
+  'bn-IN': 'নমস্কার! সরকারি শংসাপত্রের জন্য আমি আপনার ভয়েস সহায়ক সেবামিত্র। আপনি কোন পরিষেবার জন্য আবেদন করতে চান?',
+  'gu-IN': 'નમસ્તે! સરકારી પ્રમાણપત્રો માટે હું તમારો વૉઇસ સહાયક સેવામિત્ર છું. તમે કઈ સેવા માટે અરજી કરવા માંગો છો?',
+};
+
 export function Home() {
   const navigate = useNavigate();
   const [sessionId, setSessionId] = useState(() => localStorage.getItem('sevamitra_active_session') || '');
   const [step, setStep] = useState('start'); // start, processing, form, completed_form
   const [mode, setMode] = useState('voice'); // 'voice' or 'chat'
-  const [selectedLang, setSelectedLang] = useState('hi-IN');
+  const [selectedLang, setSelectedLang] = useState('');
+  const [languageSelected, setLanguageSelected] = useState(false);
   const [ttsEnabled, setTtsEnabled] = useState(true);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [completedSummary, setCompletedSummary] = useState(null);
   const [lastTranscription, setLastTranscription] = useState('');
   const [sessionReady, setSessionReady] = useState(false);
+  const [availableVoices, setAvailableVoices] = useState([]);
+  const [voiceNotice, setVoiceNotice] = useState('');
+  const [pendingAnswer, setPendingAnswer] = useState(null);
   
   const [chatHistory, setChatHistory] = useState([
     {
@@ -85,6 +160,21 @@ export function Home() {
   const audioChunksRef = useRef([]);
   const timerRef = useRef(null);
   const chatScrollRef = useRef(null);
+  const speechUtteranceRef = useRef(null);
+
+  const confirmationMessages = CONFIRMATION_MESSAGES[selectedLang] || CONFIRMATION_MESSAGES['en-IN'];
+  const questionMessages = {
+    'en-IN': { intro: 'Here is question', heard: 'I heard', correct: 'Is this answer correct? Please confirm.', retry: 'Okay. Please answer the question again.' },
+    'hi-IN': { intro: 'यह सवाल है', heard: 'मैंने सुना', correct: 'क्या यह उत्तर सही है? कृपया पुष्टि करें।', retry: 'ठीक है। कृपया सवाल का फिर से जवाब दें।' },
+    'mr-IN': { intro: 'हा प्रश्न आहे', heard: 'मी ऐकले', correct: 'हे उत्तर बरोबर आहे का? कृपया पुष्टी करा.', retry: 'ठीक आहे. कृपया प्रश्नाचे पुन्हा उत्तर द्या.' },
+    'ta-IN': { intro: 'இதோ கேள்வி', heard: 'நான் கேட்டது', correct: 'இந்த பதில் சரியானதா? உறுதிப்படுத்தவும்.', retry: 'சரி. கேள்விக்கு மீண்டும் பதிலளிக்கவும்.' },
+    'te-IN': { intro: 'ఇదిగో ప్రశ్న', heard: 'నేను విన్నది', correct: 'ఈ సమాధానం సరైనదేనా? దయచేసి నిర్ధారించండి.', retry: 'సరే. ప్రశ్నకు మళ్లీ సమాధానం చెప్పండి.' },
+    'bn-IN': { intro: 'এই প্রশ্নটি', heard: 'আমি শুনেছি', correct: 'এই উত্তরটি কি সঠিক? অনুগ্রহ করে নিশ্চিত করুন।', retry: 'ঠিক আছে। প্রশ্নটির আবার উত্তর দিন।' },
+    'gu-IN': { intro: 'આ પ્રશ્ન છે', heard: 'મેં સાંભળ્યું', correct: 'શું આ જવાબ સાચો છે? કૃપા કરીને પુષ્ટિ કરો.', retry: 'ઠીક છે. કૃપા કરીને પ્રશ્નનો ફરીથી જવાબ આપો.' }
+  }[selectedLang] || { intro: 'Here is question', heard: 'I heard', correct: 'Is this answer correct? Please confirm.', retry: 'Okay. Please answer the question again.' };
+
+  const getWelcomeMessage = (languageCode = selectedLang) =>
+    WELCOME_MESSAGES[languageCode] || WELCOME_MESSAGES['en-IN'];
 
   // Initialize session on load
   useEffect(() => {
@@ -163,21 +253,43 @@ export function Home() {
     if (!ttsEnabled || !('speechSynthesis' in window)) return;
     
     window.speechSynthesis.cancel();
+    setIsSpeaking(false);
     const cleanText = text.replace(/[*_#🎤✅🎉]/g, '');
     const utterance = new SpeechSynthesisUtterance(cleanText);
-    utterance.lang = selectedLang;
+    utterance.lang = selectedLang || 'en-IN';
     utterance.rate = 0.95;
     
-    const voices = window.speechSynthesis.getVoices();
-    const matchingVoice = voices.find(v => v.lang.startsWith(selectedLang.slice(0, 2)));
-    if (matchingVoice) utterance.voice = matchingVoice;
+    const voices = availableVoices.length > 0 ? availableVoices : window.speechSynthesis.getVoices();
+    const languagePrefix = selectedLang.slice(0, 2).toLowerCase();
+    const matchingVoice = voices.find(v => v.lang.toLowerCase().replace('_', '-').startsWith(languagePrefix));
+    if (matchingVoice) {
+      utterance.voice = matchingVoice;
+      setVoiceNotice('');
+    } else if (selectedLang !== 'en-IN') {
+      setVoiceNotice(`No ${selectedLang} voice is installed in this browser, so spoken text may use the browser default voice.`);
+    }
 
-    utterance.onstart = () => setIsSpeaking(true);
-    utterance.onend = () => setIsSpeaking(false);
-    utterance.onerror = () => setIsSpeaking(false);
+    speechUtteranceRef.current = utterance;
+    utterance.onstart = () => {
+      if (speechUtteranceRef.current === utterance) setIsSpeaking(true);
+    };
+    utterance.onend = () => {
+      if (speechUtteranceRef.current === utterance) setIsSpeaking(false);
+    };
+    utterance.onerror = () => {
+      if (speechUtteranceRef.current === utterance) setIsSpeaking(false);
+    };
 
     window.speechSynthesis.speak(utterance);
   };
+
+  useEffect(() => {
+    if (!('speechSynthesis' in window)) return undefined;
+    const loadVoices = () => setAvailableVoices(window.speechSynthesis.getVoices());
+    loadVoices();
+    window.speechSynthesis.addEventListener('voiceschanged', loadVoices);
+    return () => window.speechSynthesis.removeEventListener('voiceschanged', loadVoices);
+  }, []);
 
   const addMessage = (text, sender = 'bot', shouldSpeak = true) => {
     setChatHistory(prev => [...prev, { text, sender, id: `${Date.now()}-${Math.random()}` }]);
@@ -188,13 +300,25 @@ export function Home() {
 
   // Speak welcome message on initial load
   useEffect(() => {
+    if (!languageSelected || !selectedLang) return undefined;
     const timer = setTimeout(() => {
       if (ttsEnabled) {
-        speakText('Namaste! I am SevaMitraAI. Which government service would you like to apply for? Please speak or choose below.');
+        speakText(getWelcomeMessage());
       }
     }, 600);
     return () => clearTimeout(timer);
-  }, []);
+  }, [languageSelected, selectedLang, ttsEnabled]);
+
+  const chooseLanguage = (languageCode) => {
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    setSelectedLang(languageCode);
+    setLanguageSelected(true);
+    setChatHistory(prev => prev.map(message =>
+      message.id === 'welcome-msg'
+        ? { ...message, text: getWelcomeMessage(languageCode) }
+        : message
+    ));
+  };
 
   // Auto-scroll chat
   useEffect(() => {
@@ -301,9 +425,25 @@ export function Home() {
     setLastTranscription('');
     const payload = new FormData();
     payload.append('session_id', activeSessionId);
+    payload.append('language', selectedLang);
     payload.append('audio', audioBlob, 'voice_input.wav');
     
     try {
+      if (step === 'confirm_answer') {
+        payload.append('step', 'form_confirmation');
+        const res = await axios.post(`${API_URL}/process-audio`, payload, { timeout: 90000 });
+        const confirmation = res.data.translated_text || '';
+        setLastTranscription(confirmation || 'No speech detected.');
+        addMessage(`🎤 "${confirmation || 'No speech detected.'}"`, 'user', false);
+
+        if (/\b(yes|yeah|yep|correct|right|continue|proceed|haan|ha|ji)\b|हाँ|हां|होय|ஆம்|అవును|হ্যাঁ|હા/i.test(confirmation)) {
+          confirmAnswer();
+        } else {
+          rejectAnswer();
+        }
+        return;
+      }
+
       if (step === 'confirm_form') {
         payload.append('step', 'form_confirmation');
         const res = await axios.post(`${API_URL}/process-audio`, payload, { timeout: 90000 });
@@ -311,7 +451,7 @@ export function Home() {
         setLastTranscription(transcription || 'No speech detected.');
         addMessage(`🎤 "${transcription || 'No speech detected.'}"`, "user");
 
-        if (/\b(yes|yeah|yep|correct|right|continue|proceed|haan|ha|ji)\b/i.test(transcription)) {
+        if (/\b(yes|yeah|yep|correct|right|continue|proceed|haan|ha|ji|ho)\b|हाँ|हां|होय|ஆம்|అవును|হ্যাঁ|હા/i.test(transcription)) {
           confirmForm();
         } else {
           rejectForm();
@@ -340,7 +480,7 @@ export function Home() {
             questions: res.data.questions,
             currentQuestionIndex: 0
           });
-          addMessage(`I understood ${res.data.form_name}. Shall I start asking the questions? Please confirm.`, "bot");
+          addMessage(confirmationMessages.understood(res.data.form_name), "bot");
           setStep('confirm_form');
         } else {
           addMessage("I heard your words, but I could not identify the form. Please speak the form name again.", "bot");
@@ -364,35 +504,24 @@ export function Home() {
         }
 
         addMessage(`🎤 "${res.data.answer}"`, "user");
-        
-        const isLastQuestion = formData.currentQuestionIndex >= formData.questions.length - 1;
-        if (res.data.status === 'pending_docs' || isLastQuestion) {
-          await handleFormCompletion();
-        } else {
-          const nextIndex = formData.currentQuestionIndex + 1;
-          const nextQuestion = formData.questions[nextIndex];
-          if (nextQuestion) {
-            setFormData(prev => ({ ...prev, currentQuestionIndex: nextIndex }));
-            const saved = getLocalSession(activeSessionId) || {};
-            saveLocalSession(activeSessionId, {
-              ...saved,
-              session_id: activeSessionId,
-              form_name: formData.form_name,
-              questions: formData.questions,
-              responses: { ...(saved.responses || {}), [res.data.question]: res.data.answer },
-              currentQuestionIndex: nextIndex,
-              status: 'in_progress'
-            });
-            addMessage(`Question ${nextIndex + 1}: ${nextQuestion}`, "bot");
-            setStep('form');
-          } else {
-            await handleFormCompletion();
-          }
-        }
+
+        setPendingAnswer({
+          question: res.data.question,
+          answer: res.data.answer,
+          questionIndex: formData.currentQuestionIndex
+        });
+        addMessage(`${questionMessages.heard}: "${res.data.answer}". ${questionMessages.correct}`, "bot");
+        setStep('confirm_answer');
+        return;
       }
     } catch (error) {
       console.warn("Backend audio processing unavailable. Applying client speech capture fallback.", error.message);
       
+      if (step === 'confirm_answer') {
+        rejectAnswer();
+        return;
+      }
+
       if (!formData.form_name) {
         setLastTranscription(prev => prev || 'Speech processing did not complete.');
         addMessage("I couldn't finish processing that speech. Please speak the form name again.", "bot");
@@ -412,11 +541,47 @@ export function Home() {
         } else {
           setFormData(prev => ({ ...prev, currentQuestionIndex: nextIndex }));
           const nextQuestion = formData.questions[nextIndex];
-          addMessage(`Question ${nextIndex + 1}: ${nextQuestion}`, "bot");
+          setLastTranscription('');
+          addMessage(`${questionMessages.intro} ${nextIndex + 1}: ${nextQuestion}`, "bot");
           setStep('form');
         }
       }
     }
+  };
+
+  const confirmAnswer = async () => {
+    if (!pendingAnswer) return;
+    const { question, answer, questionIndex } = pendingAnswer;
+    const activeSessionId = sessionId;
+    const saved = getLocalSession(activeSessionId) || {};
+    const responses = { ...(saved.responses || {}), [question]: answer };
+    saveLocalSession(activeSessionId, {
+      ...saved,
+      session_id: activeSessionId,
+      form_name: formData.form_name,
+      questions: formData.questions,
+      responses,
+      currentQuestionIndex: questionIndex,
+      status: 'in_progress'
+    });
+
+    setPendingAnswer(null);
+    if (questionIndex >= formData.questions.length - 1) {
+      await handleFormCompletion(responses);
+      return;
+    }
+
+    const nextIndex = questionIndex + 1;
+    setFormData(prev => ({ ...prev, currentQuestionIndex: nextIndex }));
+    setLastTranscription('');
+    setStep('form');
+    addMessage(`${questionMessages.intro} ${nextIndex + 1}: ${formData.questions[nextIndex]}`, 'bot');
+  };
+
+  const rejectAnswer = () => {
+    setPendingAnswer(null);
+    setStep('form');
+    addMessage(questionMessages.retry, 'bot');
   };
 
   // Select Preset Form (Guaranteed 100% Production Working)
@@ -428,7 +593,9 @@ export function Home() {
     setStep('processing');
     addMessage(`I want to apply for ${formName}`, "user");
     
-    const fallbackQuestions = FALLBACK_QUESTIONS[formName] || [
+    const fallbackQuestions = (formName === 'Income Certificate' && selectedLang !== 'en-IN'
+      ? LOCALIZED_INCOME_QUESTIONS[selectedLang]
+      : null) || FALLBACK_QUESTIONS[formName] || [
       `What is your full legal name for ${formName}?`,
       `What is your father's or guardian's name?`,
       `What is your permanent residential address?`,
@@ -438,7 +605,8 @@ export function Home() {
     try {
       const res = await axios.post(`${API_URL}/select-form`, {
         session_id: activeSessionId,
-        form_name: formName
+        form_name: formName,
+        language: selectedLang
       }, { timeout: 3500 });
       
       const questions = (res.data?.questions && res.data.questions.length > 0)
@@ -459,7 +627,7 @@ export function Home() {
         status: 'in_progress'
       });
 
-      addMessage(`You selected ${formName}. Shall I start asking the questions? Please confirm.`, "bot");
+      addMessage(confirmationMessages.selected(formName), "bot");
       setStep('confirm_form');
     } catch (error) {
       console.warn("Backend offline or waking up. Seamlessly applying standard revenue questions for:", formName);
@@ -478,20 +646,21 @@ export function Home() {
         status: 'in_progress'
       });
 
-      addMessage(`You selected ${formName}. Shall I start asking the questions? Please confirm.`, "bot");
+      addMessage(confirmationMessages.selected(formName), "bot");
       setStep('confirm_form');
     }
   };
 
   const confirmForm = () => {
+    setLastTranscription('');
     setStep('form');
-    addMessage(`Here is question 1: ${formData.questions[0]}`, "bot");
+    addMessage(`${questionMessages.intro} 1: ${formData.questions[0]}`, "bot");
   };
 
   const rejectForm = () => {
     setFormData({ form_name: '', questions: [], currentQuestionIndex: 0 });
     setStep('start');
-    addMessage("Okay. Please speak the form name again.", "bot");
+    addMessage(confirmationMessages.retry, "bot");
   };
 
   const startNewApplication = async () => {
@@ -555,7 +724,7 @@ export function Home() {
             <Globe size={16} color="var(--text-secondary)" />
             <select 
               value={selectedLang} 
-              onChange={(e) => setSelectedLang(e.target.value)}
+              onChange={(e) => chooseLanguage(e.target.value)}
               className="lang-select-dropdown"
             >
               {SUPPORTED_LANGUAGES.map(lang => (
@@ -683,10 +852,23 @@ export function Home() {
                 {latestBotMessage}
               </div>
 
+              {voiceNotice && (
+                <div style={{ maxWidth: '560px', marginTop: '10px', color: 'var(--warning)', fontSize: '0.8rem' }}>
+                  {voiceNotice}
+                </div>
+              )}
+
               {step === 'confirm_form' && (
                 <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', marginTop: '16px' }}>
-                  <button className="btn btn-primary" onClick={confirmForm}>Yes, continue</button>
-                  <button className="btn btn-secondary" onClick={rejectForm}>No, choose again</button>
+                  <button className="btn btn-primary" onClick={confirmForm}>{confirmationMessages.yes}</button>
+                  <button className="btn btn-secondary" onClick={rejectForm}>{confirmationMessages.no}</button>
+                </div>
+              )}
+
+              {step === 'confirm_answer' && pendingAnswer && (
+                <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', marginTop: '16px' }}>
+                  <button className="btn btn-primary" onClick={confirmAnswer}>{confirmationMessages.yes}</button>
+                  <button className="btn btn-secondary" onClick={rejectAnswer}>{confirmationMessages.no}</button>
                 </div>
               )}
 
@@ -893,6 +1075,25 @@ export function Home() {
 
             <div className="input-helper-text">
               Speech-Only Mode: Click to talk in Hindi, English, or any regional language.
+            </div>
+          </div>
+        </div>
+      )}
+
+      {!languageSelected && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0, 0, 0, 0.75)', padding: '20px' }}>
+          <div className="card" style={{ maxWidth: '460px', width: '100%', textAlign: 'center' }}>
+            <Globe size={36} color="var(--accent)" style={{ marginBottom: '12px' }} />
+            <h2 style={{ marginBottom: '8px' }}>Choose your language</h2>
+            <p style={{ color: 'var(--text-secondary)', marginBottom: '20px' }}>
+              Select your language for voice input, questions, and spoken responses.
+            </p>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '10px' }}>
+              {SUPPORTED_LANGUAGES.map(language => (
+                <button key={language.code} type="button" className="btn btn-secondary" onClick={() => chooseLanguage(language.code)}>
+                  {language.label}
+                </button>
+              ))}
             </div>
           </div>
         </div>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { UploadCloud, CheckCircle2, FileUp, ArrowRight, ShieldCheck } from 'lucide-react';
@@ -11,6 +11,39 @@ export function DocumentUpload() {
   const navigate = useNavigate();
   const [file, setFile] = useState(null);
   const [uploading, setUploading] = useState(false);
+  const [formName, setFormName] = useState('your certificate application');
+  const [responses, setResponses] = useState({});
+  const [validationError, setValidationError] = useState('');
+  const [validationResult, setValidationResult] = useState(null);
+
+  const extractExpectedFields = (resp) => {
+    let expectedName = '';
+    let expectedId = '';
+    Object.entries(resp || {}).forEach(([question, answer]) => {
+      const q = (question || '').toLowerCase();
+      if (!expectedName && (q.includes('full name') || q.includes('applicant') || q.includes('legal name') || q.includes('name'))) {
+        expectedName = answer || '';
+      }
+      if (!expectedId && (q.includes('aadhaar') || q.includes('aadhar') || q.includes('id') || q.includes('voter'))) {
+        expectedId = answer || '';
+      }
+    });
+    return { expectedName, expectedId };
+  };
+
+  useEffect(() => {
+    if (!sessionId) return;
+    axios.get(`${API_URL}/session/${sessionId}`, { timeout: 3000 })
+      .then(res => {
+        if (res.data?.form_name) setFormName(res.data.form_name);
+        if (res.data?.responses) setResponses(res.data.responses);
+      })
+      .catch(() => {
+        const saved = getLocalSession(sessionId);
+        if (saved?.form_name) setFormName(saved.form_name);
+        if (saved?.responses) setResponses(saved.responses);
+      });
+  }, [sessionId]);
 
   const handleFileChange = (e) => {
     if (e.target.files && e.target.files[0]) {
@@ -21,6 +54,8 @@ export function DocumentUpload() {
   const handleUpload = async () => {
     if (!file || !sessionId) return;
     setUploading(true);
+    setValidationError('');
+    setValidationResult(null);
     
     const formData = new FormData();
     formData.append('session_id', sessionId);
@@ -28,8 +63,15 @@ export function DocumentUpload() {
     formData.append('file', file);
 
     try {
-      const res = await axios.post(`${API_URL}/upload-document`, formData, { timeout: 4000 });
+      const res = await axios.post(`${API_URL}/upload-document`, formData, { timeout: 60000 });
+      if (res.data?.error) {
+        setValidationError((res.data.validation?.mismatches || []).join(' ') || res.data.error);
+        setValidationResult(res.data.validation || null);
+        setUploading(false);
+        return;
+      }
       if (res.data.status === 'pending_payment') {
+        setValidationResult(res.data.validation || null);
         navigate(`/pay/${sessionId}`);
       } else {
         alert("Document uploaded successfully.");
@@ -37,12 +79,13 @@ export function DocumentUpload() {
         setUploading(false);
       }
     } catch (err) {
-      console.warn("Backend OCR endpoint offline. Applying production validation fallback:", err.message);
-      const saved = getLocalSession(sessionId) || {};
-      saveLocalSession(sessionId, { ...saved, status: 'pending_payment', document_uploaded: true });
-      navigate(`/pay/${sessionId}`);
+      console.warn("Document validation/upload failed:", err.message);
+      setValidationError(err.response?.data?.detail || 'Could not validate your document right now. Please try again.');
+      setUploading(false);
     }
   };
+
+  const { expectedName, expectedId } = extractExpectedFields(responses);
 
   return (
     <div className="page-container" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '80vh' }}>
@@ -54,8 +97,44 @@ export function DocumentUpload() {
         
         <h2 style={{ fontSize: '1.4rem', fontWeight: 700, marginBottom: '8px' }}>Document Verification</h2>
         <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: '24px' }}>
-          Please upload your supporting ID document (Aadhaar Card, Voter ID, or Ration Card) for automated validation.
+          Upload one clear supporting document for your <strong style={{ color: 'var(--text-primary)' }}>{formName}</strong> application.
         </p>
+
+        <div style={{ background: 'rgba(16, 163, 127, 0.08)', border: '1px solid rgba(16, 163, 127, 0.25)', borderRadius: '8px', padding: '14px 16px', marginBottom: '24px', textAlign: 'left' }}>
+          <div style={{ fontWeight: 700, fontSize: '0.88rem', marginBottom: '8px', color: 'var(--text-primary)' }}>
+            Accepted document types
+          </div>
+          <ul style={{ margin: 0, paddingLeft: '20px', color: 'var(--text-secondary)', fontSize: '0.85rem', lineHeight: 1.7 }}>
+            <li>Aadhaar Card</li>
+            <li>Voter ID Card</li>
+            <li>Ration Card</li>
+            <li>Other government-issued address or identity proof</li>
+          </ul>
+          <div style={{ marginTop: '8px', color: 'var(--text-muted)', fontSize: '0.78rem' }}>
+            The document should be clear, readable, and belong to the applicant.
+          </div>
+        </div>
+
+        <div style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid var(--border-color)', borderRadius: '8px', padding: '14px 16px', marginBottom: '20px', textAlign: 'left' }}>
+          <div style={{ fontWeight: 700, fontSize: '0.88rem', marginBottom: '8px', color: 'var(--text-primary)' }}>
+            Document-first verification
+          </div>
+          <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '10px' }}>
+            Expected name: <strong style={{ color: 'var(--text-primary)' }}>{expectedName || 'Not captured in form'}</strong>
+          </div>
+          <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '10px' }}>
+            Expected ID: <strong style={{ color: 'var(--text-primary)' }}>{expectedId || 'Not captured in form'}</strong>
+          </div>
+          <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+            Upload the document image. The server will read its name and Aadhaar/ID number with OCR, then compare them with your spoken answers.
+          </div>
+          {validationError && (
+            <div style={{ marginTop: '10px', fontSize: '0.8rem', color: '#fca5a5' }}>{validationError}</div>
+          )}
+          {validationResult?.matched && (
+            <div style={{ marginTop: '10px', fontSize: '0.8rem', color: 'var(--accent)' }}>Document details matched the speech-filled form.</div>
+          )}
+        </div>
 
         <div 
           style={{ 
@@ -74,7 +153,7 @@ export function DocumentUpload() {
             id="doc-upload" 
             style={{ display: 'none' }} 
             onChange={handleFileChange}
-            accept="image/*,.pdf"
+            accept="image/png,image/jpeg,image/webp"
           />
           
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
@@ -89,7 +168,7 @@ export function DocumentUpload() {
             </div>
             
             <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-              Supports PDF, PNG, JPG up to 10MB
+              Supports PNG or JPG up to 10MB
             </span>
           </div>
         </div>

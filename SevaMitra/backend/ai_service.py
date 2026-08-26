@@ -38,6 +38,57 @@ SUPPORTED_FORMS = {
     ]
 }
 
+LOCALIZED_QUESTIONS = {
+    "hi-IN": {
+        "income certificate": [
+            "सरकारी रिकॉर्ड के अनुसार आपका पूरा कानूनी नाम क्या है?",
+            "आपके पिता या पति का नाम क्या है?",
+            "सभी स्रोतों से आपकी वार्षिक पारिवारिक आय रुपये में कितनी है?",
+            "आपका स्थायी आवासीय पता और जिला क्या है?"
+        ],
+    },
+    "mr-IN": {
+        "income certificate": [
+            "शासकीय नोंदीनुसार तुमचे संपूर्ण कायदेशीर नाव काय आहे?",
+            "तुमच्या वडिलांचे किंवा पतीचे नाव काय आहे?",
+            "सर्व स्रोतांमधून तुमचे वार्षिक कौटुंबिक उत्पन्न रुपयांत किती आहे?",
+            "तुमचा कायमस्वरूपी निवासी पत्ता आणि जिल्हा कोणता आहे?"
+        ],
+    },
+    "ta-IN": {
+        "income certificate": [
+            "அரசுப் பதிவுகளின்படி உங்கள் முழு சட்டப்பூர்வ பெயர் என்ன?",
+            "உங்கள் தந்தை அல்லது கணவரின் பெயர் என்ன?",
+            "அனைத்து ஆதாரங்களிலிருந்தும் உங்கள் ஆண்டு குடும்ப வருமானம் ரூபாயில் எவ்வளவு?",
+            "உங்கள் நிரந்தர குடியிருப்பு முகவரி மற்றும் மாவட்டம் என்ன?"
+        ],
+    },
+    "te-IN": {
+        "income certificate": [
+            "ప్రభుత్వ రికార్డుల ప్రకారం మీ పూర్తి చట్టపరమైన పేరు ఏమిటి?",
+            "మీ తండ్రి లేదా భర్త పేరు ఏమిటి?",
+            "అన్ని వనరుల నుండి మీ వార్షిక కుటుంబ ఆదాయం రూపాయల్లో ఎంత?",
+            "మీ శాశ్వత నివాస చిరునామా మరియు జిల్లా ఏమిటి?"
+        ],
+    },
+    "bn-IN": {
+        "income certificate": [
+            "সরকারি নথি অনুযায়ী আপনার সম্পূর্ণ আইনগত নাম কী?",
+            "আপনার বাবা বা স্বামীর নাম কী?",
+            "সমস্ত উৎস থেকে আপনার বার্ষিক পারিবারিক আয় কত টাকা?",
+            "আপনার স্থায়ী বাসার ঠিকানা এবং জেলা কী?"
+        ],
+    },
+    "gu-IN": {
+        "income certificate": [
+            "સરકારી રેકોર્ડ મુજબ તમારું સંપૂર્ણ કાનૂની નામ શું છે?",
+            "તમારા પિતા અથવા પતિનું નામ શું છે?",
+            "તમારી તમામ સ્ત્રોતોમાંથી વાર્ષિક કૌટુંબિક આવક રૂપિયા કેટલી છે?",
+            "તમારું કાયમી રહેણાંક સરનામું અને જિલ્લો કયો છે?"
+        ],
+    },
+}
+
 def find_supported_form(text: str):
     normalized_text = " ".join(text.lower().split())
     for form_name in SUPPORTED_FORMS:
@@ -45,8 +96,10 @@ def find_supported_form(text: str):
             return form_name.title()
     return None
 
-def fallback_questions(form_name: str) -> list:
-    return SUPPORTED_FORMS.get(form_name.lower(), [])
+def fallback_questions(form_name: str, language: str = None) -> list:
+    form_key = form_name.lower()
+    localized = LOCALIZED_QUESTIONS.get(language, {}).get(form_key)
+    return localized or SUPPORTED_FORMS.get(form_key, [])
 
 # Load Whisper lazily to avoid blocking startup
 _whisper_model = None
@@ -78,7 +131,17 @@ def ask_llama(prompt: str) -> str:
         print(f"Local Llama 3.2 request failed. No questions generated. Error: {e}")
         return "[]"
 
-def generate_questions(form_name: str) -> list:
+BCP47_TO_WHISPER = {
+    'en-IN': 'en', 'hi-IN': 'hi', 'mr-IN': 'mr', 'ta-IN': 'ta',
+    'te-IN': 'te', 'bn-IN': 'bn', 'gu-IN': 'gu'
+}
+
+def generate_questions(form_name: str, language: str = None) -> list:
+    language_names = {
+        'en-IN': 'English', 'hi-IN': 'Hindi', 'mr-IN': 'Marathi',
+        'ta-IN': 'Tamil', 'te-IN': 'Telugu', 'bn-IN': 'Bengali', 'gu-IN': 'Gujarati'
+    }
+    requested_language = language_names.get(language, 'English')
     prompt = f"""
 You are an intelligent assistant that helps people fill government forms in India.
 
@@ -100,6 +163,7 @@ IMPORTANT RULES:
 9. Do not provide markdown.
 10. Return ONLY a valid JSON array.
 11. Every item in the array must be a string.
+12. Write every question in {requested_language}.
 
 Example:
 [
@@ -130,12 +194,13 @@ Now generate the questions for:
         print(f"Failed to parse JSON: {response}")
         return []
 
-def speech_to_english(audio_file_path: str) -> str:
+def speech_to_english(audio_file_path: str, language: str = None) -> str:
     model = get_whisper_model()
+    whisper_language = BCP47_TO_WHISPER.get(language) if language else None
     result = model.transcribe(
         audio_file_path,
-        task="translate",
-        language=None,
+        task="transcribe",
+        language=whisper_language,
         fp16=False
     )
     return result["text"].strip()

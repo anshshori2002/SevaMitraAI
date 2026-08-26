@@ -6,3 +6,5 @@ openai-whisper
 requests
 sqlalchemy
 pydantic
+pillow
+pytesseract

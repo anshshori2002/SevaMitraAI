@@ -6,6 +6,19 @@ import shutil
 import os
 import uuid
 import json
+import re
+import io
+
+try:
+    import pytesseract
+    from PIL import Image
+except ImportError:
+    pytesseract = None
+
+if pytesseract is not None:
+    tesseract_executable = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+    if os.path.exists(tesseract_executable):
+        pytesseract.pytesseract.tesseract_cmd = tesseract_executable
 
 from backend.db import get_db, FormSession, PaymentMock, Document
 from backend.ai_service import speech_to_english, generate_questions, fallback_questions, find_supported_form, ask_llama
@@ -17,11 +30,13 @@ app = FastAPI(title="SevaMitraAI Backend")
 class FormSelectionRequest(BaseModel):
     session_id: str
     form_name: str
+    language: Optional[str] = None
 
 class ProcessTextRequest(BaseModel):
     session_id: str
     text: str
     question_index: Optional[int] = None
+    language: Optional[str] = None
 
 class LoginRequest(BaseModel):
     phone: str
@@ -40,6 +55,39 @@ app.add_middleware(
 )
 
 os.makedirs("uploads", exist_ok=True)
+
+def _normalize_text(value: str) -> str:
+    return " ".join((value or "").strip().lower().split())
+
+def _normalize_id(value: str) -> str:
+    return re.sub(r"[^a-zA-Z0-9]", "", value or "").lower()
+
+def _extract_expected_fields(responses: dict) -> dict:
+    expected_name = None
+    expected_id = None
+    for question, answer in (responses or {}).items():
+        q = (question or "").lower()
+        if not expected_name and any(k in q for k in ["full name", "applicant", "legal name", "name"]):
+            expected_name = answer
+        if not expected_id and any(k in q for k in ["aadhaar", "aadhar", "id", "voter"]):
+            expected_id = answer
+    return {"name": expected_name or "", "id": expected_id or ""}
+
+def _read_document_fields(file_bytes: bytes, filename: str) -> dict:
+    if pytesseract is None:
+        raise HTTPException(status_code=503, detail="OCR is not installed on the server.")
+    if filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Please upload a clear Aadhaar or ID image in JPG or PNG format.")
+    try:
+        text = pytesseract.image_to_string(Image.open(io.BytesIO(file_bytes)))
+    except pytesseract.pytesseract.TesseractNotFoundError:
+        raise HTTPException(status_code=503, detail="Tesseract OCR engine is missing. Install Tesseract and add tesseract.exe to PATH.")
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Could not read the document image: {exc}")
+
+    id_matches = re.findall(r"(?:\d[ -]?){12}", text)
+    document_id = re.sub(r"\D", "", id_matches[0]) if id_matches else ""
+    return {"text": text.strip(), "id": document_id}
 
 @app.post("/api/login")
 def login(req: LoginRequest):
@@ -118,6 +166,7 @@ async def process_audio(
     session_id: str = Form(...),
     step: str = Form(...), # 'form_selection', 'answer_question'
     question_index: Optional[int] = Form(None),
+    language: Optional[str] = Form(None),
     audio: UploadFile = File(...),
     db: Session = Depends(get_db)
 ):
@@ -130,7 +179,7 @@ async def process_audio(
         shutil.copyfileobj(audio.file, buffer)
 
     try:
-        translated_text = speech_to_english(temp_audio_path)
+        translated_text = speech_to_english(temp_audio_path, language=language)
     finally:
         if os.path.exists(temp_audio_path):
             os.remove(temp_audio_path)
@@ -144,7 +193,7 @@ async def process_audio(
     if step == "form_selection":
         supported_form = find_supported_form(translated_text)
         form_name = supported_form or translated_text
-        questions = fallback_questions(form_name) if supported_form else generate_questions(form_name)
+        questions = fallback_questions(form_name, language=language) if supported_form else generate_questions(form_name, language=language)
 
         if not questions:
             return {
@@ -189,7 +238,8 @@ async def select_form(
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
         
-    questions = generate_questions(request.form_name)
+    supported_form = find_supported_form(request.form_name)
+    questions = fallback_questions(supported_form or request.form_name, language=request.language) if supported_form else generate_questions(request.form_name, language=request.language)
     session.form_name = request.form_name
     session.questions = questions
     session.responses = {}
@@ -207,7 +257,7 @@ async def process_text(
 
     if not session.form_name:
         form_name = request.text
-        questions = generate_questions(form_name)
+        questions = generate_questions(form_name, language=request.language)
         session.form_name = form_name
         session.questions = questions
         session.responses = {}
@@ -244,21 +294,59 @@ async def upload_document(
         raise HTTPException(status_code=404, detail="Session not found")
         
     file_path = f"uploads/{session_id}_{document_type}_{file.filename}"
+    file_bytes = await file.read()
     with open(file_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
+        buffer.write(file_bytes)
         
-    # Mock OCR Validation
-    doc = Document(session_id=session_id, document_type=document_type, file_path=file_path, is_valid=1)
+    expected = _extract_expected_fields(session.responses or {})
+    document_fields = _read_document_fields(file_bytes, file.filename or "")
+    ocr_text = _normalize_text(document_fields["text"])
+    mismatches = []
+
+    if expected["name"]:
+        name_expected = _normalize_text(expected["name"])
+        if name_expected not in ocr_text:
+            mismatches.append("Name spoken in the form was not found on the uploaded document.")
+
+    if expected["id"]:
+        id_expected = _normalize_id(expected["id"])
+        id_doc = _normalize_id(document_fields["id"])
+        if not id_doc:
+            mismatches.append("No Aadhaar/Voter ID number could be read from the uploaded document.")
+        elif id_expected != id_doc:
+            mismatches.append("ID/Aadhaar number in document does not match the filled form.")
+
+    is_valid = 0 if mismatches else 1
+    doc = Document(session_id=session_id, document_type=document_type, file_path=file_path, is_valid=is_valid)
     db.add(doc)
-    
+
+    if mismatches:
+        session.status = "pending_docs"
+        db.commit()
+        return {
+            "error": "Document validation failed",
+            "status": session.status,
+            "validation": {
+                "matched": False,
+                "mismatches": mismatches,
+                "expected": expected,
+                "document_fields": {"id": document_fields["id"], "ocr_text": document_fields["text"]},
+            }
+        }
+
     # Check if we have enough docs (assume 1 for MVP)
-    docs_count = db.query(Document).filter(Document.session_id == session_id).count()
-    if docs_count >= 1: # We just added one, so it will be >= 1
+    docs_count = db.query(Document).filter(Document.session_id == session_id, Document.is_valid == 1).count()
+    if docs_count >= 1:
         session.status = "pending_payment"
         
     db.commit()
     
-    return {"message": "Document uploaded successfully", "path": file_path, "status": session.status}
+    return {
+        "message": "Document uploaded and verified successfully",
+        "path": file_path,
+        "status": session.status,
+        "validation": {"matched": True, "document_fields": {"id": document_fields["id"]}}
+    }
 
 @app.post("/api/pay")
 async def mock_payment(
